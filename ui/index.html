@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Axioma</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --text:#f4f5f7; --muted:rgba(255,255,255,.56); --faint:rgba(255,255,255,.34);
+  --green:#3ddc97; --red:#ff6b6b;
+  --glass-bg:linear-gradient(135deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 60%,rgba(255,255,255,.09));
+  --glass-border:rgba(255,255,255,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:"SF Pro Display","Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+  color:var(--text);
+  background:linear-gradient(155deg,#3a3d44 0%,#1f2126 38%,#0d0e11 100%) fixed;
+  overflow-x:hidden; user-select:none; -webkit-font-smoothing:antialiased;
+}
+/* цветные пятна под стеклом, чтобы размытие было видно */
+.blob{position:fixed;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0;opacity:.85}
+.b1{width:520px;height:520px;left:-120px;top:-140px;background:radial-gradient(circle,#5d7bb8,transparent 70%);animation:d1 22s ease-in-out infinite alternate}
+.b2{width:480px;height:480px;right:-140px;top:30%;background:radial-gradient(circle,#7a5fc0,transparent 70%);opacity:.5;animation:d2 26s ease-in-out infinite alternate}
+.b3{width:560px;height:560px;left:25%;bottom:-260px;background:radial-gradient(circle,#4f8f93,transparent 70%);opacity:.45;animation:d3 30s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(120px,90px)}}
+@keyframes d2{to{transform:translate(-140px,-60px)}}
+@keyframes d3{to{transform:translate(90px,-80px)}}
+
+::-webkit-scrollbar{width:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+
+/* ---------- liquid glass ---------- */
+.glass{
+  position:relative; background:var(--glass-bg);
+  -webkit-backdrop-filter:blur(26px) saturate(185%); backdrop-filter:blur(26px) saturate(185%);
+  border:1px solid var(--glass-border); border-radius:26px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.38),
+    inset 0 -1px 0 rgba(255,255,255,.06),
+    inset 0 0 22px rgba(255,255,255,.05),
+    0 12px 32px rgba(0,0,0,.38), 0 2px 6px rgba(0,0,0,.25);
+}
+.glass::before{ /* бликовая кромка */
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.65),rgba(255,255,255,0) 32%,rgba(255,255,255,0) 68%,rgba(255,255,255,.28));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+}
+.glass::after{ /* свет, следующий за курсором */
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;
+  background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.22),transparent 55%);
+}
+.glass:hover::after{opacity:1}
+
+#app{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:18px 26px 60px}
+
+/* ---------- шапка ---------- */
+header{position:sticky;top:14px;z-index:20;display:flex;align-items:center;gap:18px;padding:10px 12px 10px 14px;border-radius:30px;margin-bottom:26px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:40px;height:40px;border-radius:11px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.brand b{font-size:20px;letter-spacing:.3px;font-weight:650}
+.tabs{display:flex;gap:4px;margin:0 auto;padding:4px;border-radius:20px;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.tab{border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:550;padding:8px 20px;border-radius:16px;cursor:pointer;transition:.2s}
+.tab.active{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.35)}
+.hbtns{display:flex;gap:8px}
+.ibtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--glass-border);background:rgba(255,255,255,.08);color:#fff;font-size:16px;cursor:pointer;display:grid;place-items:center;transition:.2s;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.ibtn:hover{background:rgba(255,255,255,.18)}
+
+/* ---------- поиск ---------- */
+.search{display:flex;align-items:center;gap:10px;padding:0 18px;height:54px;border-radius:27px;margin-bottom:26px}
+.search svg{flex:none;opacity:.6}
+.search input{flex:1;background:transparent;border:0;outline:0;color:#fff;font:inherit;font-size:16px;user-select:text}
+.search input::placeholder{color:var(--faint)}
+.search .count{font-size:13px;color:var(--faint)}
+
+h2{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 6px 14px}
+
+/* ---------- запущено сейчас ---------- */
+#now{display:none;margin-bottom:30px}
+#now.show{display:block}
+.chips{display:flex;gap:12px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 8px;border-radius:22px}
+.chip .ico{width:34px;height:34px;border-radius:10px}
+.chip span.n{font-size:14px;font-weight:600;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip button{width:26px;height:26px;border-radius:50%;border:0;background:rgba(255,107,107,.22);color:#ffb3b3;cursor:pointer;font-size:13px}
+.chip button:hover{background:rgba(255,107,107,.4)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.8s infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+/* ---------- сетка карточек ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:18px}
+.card{padding:18px;display:flex;flex-direction:column;gap:14px;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.card:hover{transform:translateY(-4px)}
+.card.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(61,220,151,.45),0 0 30px rgba(61,220,151,.16),0 12px 32px rgba(0,0,0,.38)}
+.top{display:flex;align-items:flex-start;justify-content:space-between}
+.ico{position:relative;width:68px;height:68px;border-radius:22%;overflow:hidden;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.12)}
+.ico .letter{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:28px;color:rgba(255,255,255,.92)}
+.ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1b1c20}
+.live{display:none;align-items:center;gap:6px;font-size:11px;font-weight:650;color:var(--green);background:rgba(61,220,151,.12);padding:5px 10px;border-radius:12px}
+.card.on .live{display:flex}
+.name{font-size:16px;font-weight:650;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:40px}
+.exe{font-family:"Cascadia Mono",Consolas,monospace;font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-8px}
+.btn{height:42px;border-radius:21px;border:0;cursor:pointer;font:inherit;font-size:14px;font-weight:650;transition:.2s;position:relative;z-index:2}
+.btn.play{color:#15161a;background:linear-gradient(180deg,#fff,#d9dce4);box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(0,0,0,.4)}
+.btn.play:hover{filter:brightness(1.06);transform:scale(1.02)}
+.card.on .btn.play{color:#ffd5d5;background:linear-gradient(180deg,rgba(255,107,107,.38),rgba(255,107,107,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.btn[disabled]{opacity:.6;cursor:wait}
+.more{display:block;margin:26px auto 0;padding:0 28px;height:46px;border-radius:23px;color:#fff;border:1px solid var(--glass-border);background:rgba(255,255,255,.09);font:inherit;font-weight:600;cursor:pointer}
+.more:hover{background:rgba(255,255,255,.17)}
+.modes{display:flex;align-items:center;gap:12px;margin:-8px 6px 24px;flex-wrap:wrap}
+.modes .lbl{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;gap:4px;padding:4px;border-radius:18px;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:7px 16px;border-radius:14px;cursor:pointer;transition:.2s}
+.seg button.active{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.1));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.35)}
+.inp.off{width:92px;height:36px;border-radius:14px;font-size:14px;text-align:center}
+.modes .hint{font-size:12.5px;color:var(--faint)}
+.empty{text-align:center;color:var(--faint);padding:60px 0;grid-column:1/-1}
+
+/* скелетон */
+.sk{height:190px;border-radius:26px;background:linear-gradient(100deg,rgba(255,255,255,.05) 30%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.05) 70%);background-size:300% 100%;animation:sh 1.4s infinite}
+@keyframes sh{to{background-position:-100% 0}}
+
+/* ---------- Rich Presence ---------- */
+.rp{display:grid;grid-template-columns:1.1fr .9fr;gap:22px}
+@media(max-width:900px){.rp{grid-template-columns:1fr}}
+.panel{padding:26px}
+.panel h3{font-size:18px;margin-bottom:4px}
+.panel p.sub{color:var(--muted);font-size:13.5px;line-height:1.5;margin-bottom:18px}
+label{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--muted);margin:14px 0 6px;text-transform:uppercase}
+.inp{width:100%;height:46px;padding:0 16px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.26);color:#fff;font:inherit;font-size:15px;outline:0;user-select:text;box-shadow:inset 0 1px 3px rgba(0,0,0,.45)}
+.inp:focus{border-color:rgba(255,255,255,.4)}
+.row{display:flex;align-items:center;gap:10px;margin:18px 0 6px;font-size:14px}
+.switch{position:relative;width:46px;height:28px;border-radius:14px;background:rgba(255,255,255,.14);cursor:pointer;transition:.2s;flex:none}
+.switch i{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transition:.2s}
+.switch.on{background:var(--green)}
+.switch.on i{left:21px}
+.btns{display:flex;gap:10px;margin-top:20px}
+.btns .btn{flex:1}
+.btn.ghost{color:#fff;background:rgba(255,255,255,.1);border:1px solid var(--glass-border)}
+.btn.ghost:hover{background:rgba(255,255,255,.18)}
+.msg{margin-top:14px;font-size:13px;color:var(--muted);min-height:18px;line-height:1.45}
+.msg.err{color:#ffb3b3}.msg.ok{color:#8ff0c3}
+
+.pv{padding:22px;align-self:start}
+.pv small{display:block;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+.pvc{display:flex;gap:14px;padding:16px;border-radius:20px;background:rgba(0,0,0,.28)}
+.pvimg{width:84px;height:84px;border-radius:14px;flex:none;background:linear-gradient(135deg,#565a63,#26282d);display:grid;place-items:center;font-size:30px;color:rgba(255,255,255,.7)}
+.pvt{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.pvt .h{font-size:12px;font-weight:700;color:#fff}
+.pvt .l{font-size:13.5px;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvt .t{font-size:13px;color:var(--green);font-variant-numeric:tabular-nums}
+
+
+/* ---------- Квесты ---------- */
+.qcard{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-radius:20px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08)}
+.qinfo{min-width:0;flex:1}
+.qtitle{font-size:15px;font-weight:650;color:#fff;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qsub{font-size:12.5px;color:var(--muted)}
+.qbar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:10px}
+.qbar i{display:block;height:100%;background:var(--green);border-radius:3px;transition:width .4s ease}
+.qtag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:rgba(255,255,255,.75);background:rgba(255,255,255,.1);vertical-align:middle}
+.qtag.live{color:#0b0d10;background:var(--green)}
+.qtag.done{color:#0b0d10;background:#8fe3b0}
+.qgroup{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:6px 4px 0}
+.qcard.done{opacity:.62}
+.qcard.done .qbar i{background:#8fe3b0}
+
+/* ---------- модалка и тост ---------- */
+.modal{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(5,5,7,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.modal.show{display:grid}
+.modal .glass{width:min(560px,92vw);padding:28px;background:linear-gradient(135deg,rgba(60,63,72,.85),rgba(30,32,37,.85))}
+.modal h3{font-size:20px;margin-bottom:14px}
+.modal ol{padding-left:20px;color:rgba(255,255,255,.82);font-size:14.5px;line-height:1.7}
+.modal li{margin-bottom:6px}
+.modal .btn{margin-top:18px;width:100%}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,90px);z-index:60;padding:14px 22px;border-radius:22px;font-size:14px;font-weight:550;max-width:86vw;transition:transform .35s cubic-bezier(.2,.9,.3,1.2);text-align:center}
+#toast.show{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+
+<div id="app">
+  <header class="glass">
+    <div class="brand"><img src="logo.png" alt=""><b>Axioma</b></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="games">Игры</button>
+      <button class="tab" data-tab="rpc">Свой статус</button>
+      <button class="tab" data-tab="quests">Квесты</button>
+    </div>
+    <div class="hbtns">
+      <button class="ibtn" id="btnHelp" title="Не появляется статус?">?</button>
+      <button class="ibtn" id="btnStopAll" title="Остановить всё">■</button>
+    </div>
+  </header>
+
+  <!-- ===== ИГРЫ ===== -->
+  <section id="tab-games">
+    <div class="search glass">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" placeholder="Найти игру среди тысяч…" autocomplete="off">
+      <span class="count" id="count"></span>
+    </div>
+
+    <div class="modes">
+      <span class="lbl">Метод</span>
+      <div class="seg" id="seg">
+        <button data-mode="rpc" class="active">Через Discord (рекомендуется)</button>
+        <button data-mode="proc">Через процесс</button>
+      </div>
+      <span class="lbl" style="margin-left:6px">Уже наиграно, ч</span>
+      <input class="inp off" id="offset" type="number" min="0" max="9999" step="1" placeholder="0">
+      <span class="hint" id="modeHint">Игра и её иконка показываются напрямую через Discord</span>
+    </div>
+
+    <div id="now"><h2>Сейчас «запущено»</h2><div class="chips" id="chips"></div></div>
+
+    <h2 id="gridTitle">Популярное</h2>
+    <div class="grid" id="grid"></div>
+    <button class="more" id="more" style="display:none">Показать ещё</button>
+  </section>
+
+  <!-- ===== RICH PRESENCE ===== -->
+  <section id="tab-rpc" style="display:none">
+    <div class="rp">
+      <div class="panel glass">
+        <h3>Свой статус</h3>
+        <p class="sub">Создай приложение на discord.com/developers/applications — его название станет названием «игры». Скопируй Application ID и впиши ниже.</p>
+        <label>Application ID</label><input class="inp" id="r_id" placeholder="123456789012345678" inputmode="numeric">
+        <label>Строка 1</label><input class="inp" id="r_d" placeholder="Например: Строю базу">
+        <label>Строка 2</label><input class="inp" id="r_s" placeholder="Например: В одиночной игре">
+        <label>Картинка (ключ из Rich Presence → Art Assets)</label><input class="inp" id="r_i" placeholder="необязательно">
+        <label>Подпись картинки</label><input class="inp" id="r_t" placeholder="необязательно">
+        <label>Уже наиграно, часов</label><input class="inp" id="r_off" type="number" min="0" max="9999" placeholder="0">
+        <div class="row"><div class="switch on" id="r_timer"><i></i></div><span>Показывать таймер</span></div>
+        <div class="btns">
+          <button class="btn play" id="rStart">Включить</button>
+          <button class="btn ghost" id="rStop">Выключить</button>
+        </div>
+        <div class="msg" id="rMsg"></div>
+      </div>
+      <div class="pv glass">
+        <small>Предпросмотр</small>
+        <div class="pvc">
+          <div class="pvimg">🎮</div>
+          <div class="pvt">
+            <div class="h">Играет в твою игру</div>
+            <div class="l" id="p_d">Строка 1</div>
+            <div class="l" id="p_s">Строка 2</div>
+            <div class="t" id="p_t">00:00</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== КВЕСТЫ ===== -->
+  <section id="tab-quests" style="display:none">
+    <div class="panel glass" style="max-width:760px;margin:0 auto">
+      <h3>Выполнение заданий (Discord Quests)</h3>
+      <p class="sub">Загрузи активные задания по токену аккаунта и запусти авто-прогресс — работает как для игр, так и для видео-квестов.</p>
+      <label>Токен Discord</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <input class="inp" id="q_tok" type="password" placeholder="Вставь токен аккаунта" style="flex:1;min-width:220px">
+        <button class="btn play" id="qLoad" style="padding:0 24px">Загрузить</button>
+        <button class="btn ghost" id="qStop" style="padding:0 18px;display:none">Стоп</button>
+      </div>
+      <div id="qProgWrap" style="display:none;margin-top:16px">
+        <div class="qbar"><i id="qProgBar" style="width:0%"></i></div>
+      </div>
+      <div class="msg" id="qMsg"></div>
+      <div id="qList" style="margin-top:18px;display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modal">
+  <div class="glass">
+    <h3>Статус не появился?</h3>
+    <ol>
+      <li>Discord должен быть <b>программой на ПК</b> и запущен до включения игры — в браузере ничего не получится.</li>
+      <li>Настройки Discord → <b>Игровая активность</b> → включи «Делиться статусом игры».</li>
+      <li>Твой статус не должен быть «Невидимый».</li>
+      <li>Подожди 10–20 секунд после запуска карточки.</li>
+      <li>Антивирус мог заблокировать запущенный процесс — добавь папку Axioma в исключения.</li>
+      <li>Метод «Через Discord» надёжнее: он не зависит от детектора процессов. Если выбран «Через процесс» — переключись на него.</li>
+    </ol>
+    <button class="btn ghost" id="modalClose">Понятно</button>
+    <button class="btn ghost" id="openFolder" style="margin-top:8px">Открыть папку с файлами</button>
+  </div>
+</div>
+<div id="toast" class="glass"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const PAGE = 48;
+const POPULAR = ["Minecraft","Fortnite","VALORANT","Counter-Strike 2","Counter-Strike: Global Offensive","Dota 2","League of Legends","Roblox","Grand Theft Auto V","Apex Legends","Overwatch 2","Rocket League","Genshin Impact","Rust","PUBG: BATTLEGROUNDS","Call of Duty","Warframe","Terraria","Elden Ring","Cyberpunk 2077","Among Us","Team Fortress 2","Tom Clancy's Rainbow Six Siege","World of Warcraft","Destiny 2","Escape from Tarkov","Lethal Company","Palworld","Helldivers 2","Baldur's Gate 3","Stardew Valley","Hearthstone","Fall Guys","Honkai: Star Rail","Wuthering Waves","Path of Exile","Valheim","Satisfactory","Hades","Cities: Skylines"];
+
+let api = null, started = false;
+let mode = "rpc", tried = new Set();
+let games = [], list = [], shown = PAGE, running = new Set(), busy = new Set(), query = "";
+
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
+function iconHTML(g){
+  const h=hue(g.name), letter=esc((g.name.trim()[0]||"?").toUpperCase());
+  const img=g.img?`<img alt="" src="${g.img}">`:"";
+  return `<div class="ico" data-gid="${esc(g.id)}"><span class="letter" style="background:linear-gradient(135deg,hsl(${h} 38% 42%),hsl(${(h+40)%360} 40% 22%))">${letter}</span>${img}</div>`;
+}
+function toast(t,ms=3600){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove("show"),ms)}
+
+/* ---------- данные ---------- */
+function computeList(){
+  const q=query.trim().toLowerCase();
+  if(!q){
+    const out=[];const used=new Set();
+    for(const p of POPULAR){
+      const g=games.find(x=>x.name.toLowerCase()===p.toLowerCase())||games.find(x=>x.name.toLowerCase().startsWith(p.toLowerCase()));
+      if(g&&!used.has(g.id)){out.push(g);used.add(g.id)}
+    }
+    for(const g of games){ if(out.length>=PAGE) break; if(g.icon&&!used.has(g.id)){out.push(g);used.add(g.id)} }
+    list=out;$("#gridTitle").textContent="Популярное";
+  }else{
+    list=games.filter(g=>g.name.toLowerCase().includes(q)).sort((a,b)=>{
+      const as=a.name.toLowerCase().startsWith(q),bs=b.name.toLowerCase().startsWith(q);
+      if(as!==bs)return as?-1:1;
+      if(!!a.icon!==!!b.icon)return a.icon?-1:1;
+      return a.name.length-b.name.length;
+    });
+    $("#gridTitle").textContent="Результаты поиска";
+  }
+  $("#count").textContent=games.length?`${games.length.toLocaleString("ru")} игр`:"";
+}
+
+function render(){
+  const grid=$("#grid");
+  const part=list.slice(0,shown);
+  if(!part.length){grid.innerHTML=`<div class="empty">Ничего не найдено</div>`}
+  else grid.innerHTML=part.map(g=>`
+    <div class="card glass ${running.has(g.id)?"on":""}" data-id="${esc(g.id)}">
+      <div class="top">${iconHTML(g)}<div class="live"><span class="dot"></span>В игре</div></div>
+      <div class="name">${esc(g.name)}</div>
+      <div class="exe">${esc(g.exe.split("/").pop())}</div>
+      <button class="btn play" data-act="toggle" ${busy.has(g.id)?"disabled":""}>${busy.has(g.id)?"…":running.has(g.id)?"Остановить":"Запустить"}</button>
+    </div>`).join("");
+  $("#more").style.display=list.length>shown?"block":"none";
+  renderNow();
+  loadIcons(part);
+}
+async function loadIcons(items){
+  const todo=items.filter(g=>!g.img&&!tried.has(g.id));
+  for(let i=0;i<todo.length;i+=16){
+    const chunk=todo.slice(i,i+16); chunk.forEach(g=>tried.add(g.id));
+    let res={};
+    try{res=await api.get_icons(chunk.map(g=>g.id))||{}}catch(e){}
+    for(const g of chunk){
+      if(!res[g.id])continue;
+      g.img=res[g.id];
+      document.querySelectorAll(`.ico[data-gid="${CSS.escape(g.id)}"]`).forEach(el=>{
+        if(el.querySelector("img"))return;
+        const im=document.createElement("img");im.alt="";im.src=g.img;el.appendChild(im);
+      });
+    }
+  }
+}
+function renderNow(){
+  const ids=[...running];
+  $("#now").classList.toggle("show",ids.length>0);
+  $("#chips").innerHTML=ids.map(id=>{
+    const g=games.find(x=>x.id===id); if(!g) return "";
+    return `<div class="chip glass" data-id="${esc(id)}">${iconHTML(g)}<span class="dot"></span><span class="n">${esc(g.name)}</span><button data-act="stop" title="Остановить">✕</button></div>`;
+  }).join("");
+}
+
+async function toggle(id){
+  if(busy.has(id))return;
+  const g=games.find(x=>x.id===id); if(!g)return;
+  busy.add(id);render();
+  try{
+    if(running.has(id)){await api.stop_game(id);running.delete(id);toast(`${g.name}: остановлено`)}
+    else{
+      const r=await api.start_game(id,mode,Number($("#offset").value)||0);
+      if(r.ok){running.add(id);toast(mode==="rpc"?`Статус «${g.name}» включён`:`«${g.name}» запущено. Discord увидит процесс через 5–20 сек.`)}
+      else toast("Ошибка: "+r.error,5200);
+    }
+  }catch(e){toast("Ошибка: "+e)}
+  busy.delete(id);render();
+}
+
+/* ---------- события ---------- */
+$("#grid").addEventListener("click",e=>{const b=e.target.closest("[data-act=toggle]");if(b)toggle(b.closest(".card").dataset.id)});
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("[data-act=stop]");if(b)toggle(b.closest(".chip").dataset.id)});
+document.addEventListener("pointermove",e=>{const c=e.target.closest&&e.target.closest(".glass");if(c){const r=c.getBoundingClientRect();c.style.setProperty("--mx",(e.clientX-r.left)+"px");c.style.setProperty("--my",(e.clientY-r.top)+"px")}});
+let qt;$("#q").addEventListener("input",e=>{clearTimeout(qt);qt=setTimeout(()=>{query=e.target.value;shown=PAGE;computeList();render()},120)});
+document.querySelectorAll("#seg button").forEach(b=>b.onclick=()=>{
+  mode=b.dataset.mode;
+  document.querySelectorAll("#seg button").forEach(x=>x.classList.toggle("active",x===b));
+  $("#modeHint").textContent=mode==="rpc"?"Игра и её иконка показываются напрямую через Discord":"Процесс с именем игры; «наиграно» тут не работает, только в методе Discord";
+});
+$("#more").onclick=()=>{shown+=PAGE;render()};
+$("#btnStopAll").onclick=async()=>{await api.stop_all();running.clear();render();toast("Всё остановлено")};
+$("#btnHelp").onclick=()=>$("#modal").classList.add("show");
+$("#modalClose").onclick=()=>$("#modal").classList.remove("show");
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").classList.remove("show")});
+$("#openFolder").onclick=()=>api.open_folder();
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===t));
+  $("#tab-games").style.display=t.dataset.tab==="games"?"block":"none";
+  $("#tab-rpc").style.display=t.dataset.tab==="rpc"?"block":"none";
+  $("#tab-quests").style.display=t.dataset.tab==="quests"?"block":"none";
+});
+
+/* ---------- Rich Presence ---------- */
+let timerOn=true,rpcStart=0,rpcTick=null;
+$("#r_timer").onclick=()=>{timerOn=!timerOn;$("#r_timer").classList.toggle("on",timerOn);$("#p_t").style.display=timerOn?"block":"none"};
+const bind=(i,p,d)=>$(i).addEventListener("input",e=>$(p).textContent=e.target.value||d);
+bind("#r_d","#p_d","Строка 1");bind("#r_s","#p_s","Строка 2");
+function fmt(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?String(h)+":":"")+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")}
+function rmsg(t,c){const m=$("#rMsg");m.textContent=t;m.className="msg "+(c||"")}
+$("#rStart").onclick=async()=>{
+  const id=$("#r_id").value.trim();
+  if(!/^\d{15,22}$/.test(id)){rmsg("Введи числовой Application ID (17–19 цифр)","err");return}
+  rmsg("Подключаюсь к Discord…");
+  const off=Number($("#r_off").value)||0;const r=await api.rpc_start(id,$("#r_d").value,$("#r_s").value,$("#r_i").value,$("#r_t").value,timerOn,Number($("#r_off").value)||0);
+  if(r.ok){rmsg("Статус включён ✔","ok");rpcStart=Date.now()-off*3600000;clearInterval(rpcTick);rpcTick=setInterval(()=>$("#p_t").textContent=fmt(Math.floor((Date.now()-rpcStart)/1000)),1000)}
+  else rmsg(r.error,"err");
+};
+$("#rStop").onclick=async()=>{await api.rpc_stop();clearInterval(rpcTick);$("#p_t").textContent="00:00";rmsg("Статус выключен")};
+
+/* ---------- Квесты ---------- */
+let qPoll = null, activeQuestId = null;
+function qmsg(t, c){const m=$("#qMsg");m.textContent=t;m.className="msg "+(c||"")}
+function taskLabel(t){
+  const s=(t||"").toUpperCase();
+  if(s.includes("VIDEO")) return "Видео";
+  if(s.includes("STREAM")) return "Стрим";
+  if(s.includes("ACTIVITY")) return "Активность";
+  return "Игра";
+}
+
+$("#qLoad").onclick = async () => {
+  const tok = $("#q_tok").value.trim();
+  if (!tok) { qmsg("Введи токен Discord", "err"); return; }
+  qmsg("Загружаю список заданий…");
+  $("#qLoad").disabled = true;
+  $("#qList").innerHTML = "";
+  try {
+    const res = await api.get_quests(tok);
+    if (!res || !res.ok) { qmsg((res && res.error) || "Не удалось загрузить задания", "err"); return; }
+    const quests = res.quests || [];
+    const finished = res.completed_quests || [];
+    const done = Number(res.completed) || finished.length;
+    const who = (res.diagnostics && res.diagnostics.user) ? ` — ${res.diagnostics.user}` : "";
+    if (!quests.length && !finished.length) {
+      let t = "Активных заданий не найдено" + who;
+      if (res.note) t += ". " + res.note;
+      qmsg(t);
+      return;
+    }
+    const progressQuests = quests.filter(q => Number(q.progress) > 0);
+    const newQuests = quests.filter(q => !(Number(q.progress) > 0));
+    let msg = `Найдено заданий: ${quests.length}${who}`;
+    if (progressQuests.length) msg += ` · в процессе: ${progressQuests.length}`;
+    if (done) msg += ` · выполнено: ${done}`;
+    qmsg(msg, "ok");
+
+    const card = (q, state) => {
+      const pct = Math.min(100, Math.round(((q.progress || 0) / Math.max(1, q.target || 1)) * 100));
+      let tag = "";
+      if (state === "done") tag = `<span class="qtag done">${q.claimed ? "награда получена" : "выполнено"}</span>`;
+      else if (state === "live") tag = `<span class="qtag live">в процессе</span>`;
+      else if (!q.enrolled) tag = `<span class="qtag">не принято</span>`;
+      const btn = state === "done" ? "" :
+        `<button class="btn play" style="padding:0 20px;flex:none" onclick="runQuest('${esc(q.id)}','${esc(q.task_type)}',${Number(q.target)||0},'${esc(q.app_id)}')">Выполнить</button>`;
+      return `
+        <div class="qcard${state === "done" ? " done" : ""}" data-qid="${esc(q.id)}">
+          <div class="qinfo">
+            <div class="qtitle">${esc(q.title)}${tag}</div>
+            <div class="qsub">${esc(q.game)} • ${taskLabel(q.task_type)} • ${q.progress} / ${q.target} сек. (${pct}%)</div>
+            <div class="qbar"><i style="width:${pct}%"></i></div>
+          </div>
+          ${btn}
+        </div>`;
+    };
+    let html = "";
+    if (progressQuests.length) {
+      html += `<div class="qgroup">В процессе</div>` + progressQuests.map(q => card(q, "live")).join("");
+    }
+    if (newQuests.length) {
+      html += `<div class="qgroup">${progressQuests.length ? "Доступные" : "Задания"}</div>` + newQuests.map(q => card(q, "open")).join("");
+    }
+    if (finished.length) {
+      html += `<div class="qgroup">Выполнено</div>` + finished.map(q => card(q, "done")).join("");
+    }
+    $("#qList").innerHTML = html;
+  } catch (e) {
+    qmsg("Ошибка: " + e, "err");
+  } finally {
+    $("#qLoad").disabled = false;
+  }
+};
+
+window.runQuest = async (id, type, target, appId) => {
+  const tok = $("#q_tok").value.trim();
+  if (!tok) { qmsg("Введи токен Discord", "err"); return; }
+  const r = await api.start_quest(tok, id, type, target, appId);
+  if (!r.ok) { qmsg(r.error || "Не удалось запустить", "err"); return; }
+  activeQuestId = id;
+  $("#qStop").style.display = "inline-block";
+  $("#qProgWrap").style.display = "block";
+  qmsg("Запускаю прогресс…");
+  clearInterval(qPoll);
+  qPoll = setInterval(async () => {
+    const st = await api.quest_state();
+    const pct = Math.min(100, Math.round(((st.progress || 0) / Math.max(1, st.target || 1)) * 100));
+    $("#qProgBar").style.width = pct + "%";
+    if (st.error) {
+      qmsg(st.error, "err");
+      $("#qStop").style.display = "none";
+      clearInterval(qPoll);
+      return;
+    }
+    qmsg(st.text || `Прогресс: ${pct}%`, st.done ? "ok" : "");
+    if (!st.active) {
+      $("#qStop").style.display = "none";
+      clearInterval(qPoll);
+    }
+  }, 2000);
+};
+
+$("#qStop").onclick = async () => {
+  await api.stop_quest();
+  clearInterval(qPoll);
+  $("#qStop").style.display = "none";
+  qmsg("Выполнение остановлено");
+};
+
+/* ---------- старт ---------- */
+function skeleton(){$("#grid").innerHTML=Array.from({length:12},()=>'<div class="sk"></div>').join("")}
+async function init(){
+  api=window.pywebview?window.pywebview.api:mockApi();
+  skeleton();
+  games=await api.get_games();
+  running=new Set(await api.running());
+  computeList();render();
+  setInterval(async()=>{const r=await api.running();if(r.length!==running.size||r.some(x=>!running.has(x))){running=new Set(r);render()}},3000);
+}
+function boot(){if(started)return;started=true;init()}
+window.addEventListener("pywebviewready",boot);
+setTimeout(()=>{if(!window.pywebview)boot()},700);
+
+/* заглушка для предпросмотра в обычном браузере */
+function mockApi(){
+  const names=["Minecraft","Fortnite","VALORANT","Counter-Strike 2","Dota 2","League of Legends","Roblox","Grand Theft Auto V","Apex Legends","Overwatch 2","Rocket League","Genshin Impact","Rust","Terraria","Elden Ring","Cyberpunk 2077","Among Us","Warframe","Lethal Company","Palworld"];
+  const g=names.map((n,i)=>({id:String(i+1),name:n,exe:n.toLowerCase().replace(/\W+/g,"")+".exe",icon:null}));
+  const run=new Set(["3","8"]);
+  return{get_games:async()=>g,running:async()=>[...run],start_game:async id=>{await new Promise(r=>setTimeout(r,500));run.add(id);return{ok:true}},stop_game:async id=>{run.delete(id);return true},stop_all:async()=>{run.clear();return true},open_folder:async()=>true,get_icons:async()=>({}),rpc_start:async()=>({ok:true}),rpc_stop:async()=>true,get_quests:async()=>({ok:true,quests:[{id:'1',title:'Тестовый квест',game:'Minecraft',app_id:'fb1',task_type:'PLAY_ON_DESKTOP',target:900,progress:120,enrolled:true,completed:false,claimed:false},{id:'2',title:'Видео-квест',game:'Spotify',app_id:'fb2',task_type:'WATCH_VIDEO',target:300,progress:0,enrolled:false,completed:false,claimed:false}],completed_quests:[{id:'3',title:'Старый квест',game:'Rust',app_id:'fb3',task_type:'PLAY_ON_DESKTOP',target:900,progress:900,enrolled:true,completed:true,claimed:true}],completed:1,diagnostics:{user:'test_user'},note:''}),start_quest:async()=>({ok:true}),quest_state:async()=>({active:true,text:'Прогресс: 140 / 900 сек.',progress:140,target:900,done:false,error:''}),stop_quest:async()=>true};
+}
+</script>
+</body>
+</html>
