@@ -177,19 +177,20 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR cmd, int show) {
         big_icon = (HICON)LoadImageW(NULL, g_icon, IMAGE_ICON, 0, 0, LR_LOADFROMFILE);
         small_icon = (HICON)LoadImageW(NULL, g_icon, IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
     }
-    if (!big_icon) big_icon = LoadIconW(NULL, IDI_APPLICATION);
-    if (!small_icon) small_icon = LoadIconW(NULL, IDI_APPLICATION);
+    if (!big_icon) big_icon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
+    if (!small_icon) small_icon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
 
-    WNDCLASSW wc;
+    WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
+    wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hi;
     wc.lpszClassName = L"AxiomaGameWindow";
     wc.hIcon = big_icon;
     wc.hIconSm = small_icon;
-    wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    wc.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512));
     wc.hbrBackground = NULL;
-    RegisterClassW(&wc);
+    RegisterClassExW(&wc);
 
     int W = 960, H = 540;
     int sW = GetSystemMetrics(SM_CXSCREEN), sH = GetSystemMetrics(SM_CYSCREEN);
