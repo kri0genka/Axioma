@@ -207,12 +207,12 @@ label{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;color:va
     <div class="modes">
       <span class="lbl">Метод</span>
       <div class="seg" id="seg">
-        <button data-mode="rpc" class="active">Через Discord (рекомендуется)</button>
-        <button data-mode="proc">Через процесс</button>
+        <button data-mode="proc" class="active">Реальный процесс (рекомендуется)</button>
+        <button data-mode="rpc">Только статус Discord</button>
       </div>
       <span class="lbl" style="margin-left:6px">Уже наиграно, ч</span>
       <input class="inp off" id="offset" type="number" min="0" max="9999" step="1" placeholder="0">
-      <span class="hint" id="modeHint">Игра и её иконка показываются напрямую через Discord</span>
+      <span class="hint" id="modeHint">Запускает настоящий процесс игры: окно, иконка, память, имя exe. Статус Discord включается дополнительно.</span>
     </div>
 
     <div id="now"><h2>Сейчас «запущено»</h2><div class="chips" id="chips"></div></div>
@@ -285,7 +285,7 @@ label{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;color:va
       <li>Твой статус не должен быть «Невидимый».</li>
       <li>Подожди 10–20 секунд после запуска карточки.</li>
       <li>Антивирус мог заблокировать запущенный процесс — добавь папку Axioma в исключения.</li>
-      <li>Метод «Через Discord» надёжнее: он не зависит от детектора процессов. Если выбран «Через процесс» — переключись на него.</li>
+      <li>Метод «Реальный процесс» запускает настоящий exe игры, а метод «Только статус Discord» — нет. Для детектора процессов выбирай «Реальный процесс».</li>
     </ol>
     <button class="btn ghost" id="modalClose">Понятно</button>
     <button class="btn ghost" id="openFolder" style="margin-top:8px">Открыть папку с файлами</button>
@@ -299,7 +299,7 @@ const PAGE = 48;
 const POPULAR = ["Minecraft","Fortnite","VALORANT","Counter-Strike 2","Counter-Strike: Global Offensive","Dota 2","League of Legends","Roblox","Grand Theft Auto V","Apex Legends","Overwatch 2","Rocket League","Genshin Impact","Rust","PUBG: BATTLEGROUNDS","Call of Duty","Warframe","Terraria","Elden Ring","Cyberpunk 2077","Among Us","Team Fortress 2","Tom Clancy's Rainbow Six Siege","World of Warcraft","Destiny 2","Escape from Tarkov","Lethal Company","Palworld","Helldivers 2","Baldur's Gate 3","Stardew Valley","Hearthstone","Fall Guys","Honkai: Star Rail","Wuthering Waves","Path of Exile","Valheim","Satisfactory","Hades","Cities: Skylines"];
 
 let api = null, started = false;
-let mode = "rpc", tried = new Set();
+let mode = "proc", tried = new Set();
 let games = [], list = [], shown = PAGE, running = new Set(), busy = new Set(), query = "";
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -382,7 +382,16 @@ async function toggle(id){
     if(running.has(id)){await api.stop_game(id);running.delete(id);toast(`${g.name}: остановлено`)}
     else{
       const r=await api.start_game(id,mode,Number($("#offset").value)||0);
-      if(r.ok){running.add(id);toast(mode==="rpc"?`Статус «${g.name}» включён`:`«${g.name}» запущено. Discord увидит процесс через 5–20 сек.`)}
+      if(r.ok){
+        running.add(id);
+        const bits=[];
+        if(r.proc) bits.push(`«${g.name}» реально запущено`);
+        if(r.rpc) bits.push("статус Discord включён");
+        let t=bits.join(" • ")||`«${g.name}» запущено`;
+        if(r.proc&&!r.rpc) t+=". Discord увидит процесс через 5–20 сек.";
+        if(r.note) t+=". "+r.note;
+        toast(t,4600);
+      }
       else toast("Ошибка: "+r.error,5200);
     }
   }catch(e){toast("Ошибка: "+e)}
@@ -397,7 +406,7 @@ let qt;$("#q").addEventListener("input",e=>{clearTimeout(qt);qt=setTimeout(()=>{
 document.querySelectorAll("#seg button").forEach(b=>b.onclick=()=>{
   mode=b.dataset.mode;
   document.querySelectorAll("#seg button").forEach(x=>x.classList.toggle("active",x===b));
-  $("#modeHint").textContent=mode==="rpc"?"Игра и её иконка показываются напрямую через Discord":"Процесс с именем игры; «наиграно» тут не работает, только в методе Discord";
+  $("#modeHint").textContent=mode==="rpc"?"Только статус Discord, без запущенного процесса игры":"Запускает настоящий процесс игры: окно, иконка, память, имя exe. Статус Discord включается дополнительно.";
 });
 $("#more").onclick=()=>{shown+=PAGE;render()};
 $("#btnStopAll").onclick=async()=>{await api.stop_all();running.clear();render();toast("Всё остановлено")};

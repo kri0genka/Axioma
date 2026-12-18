@@ -17,7 +17,7 @@ jobs:
 
       - name: Compile stub.exe (MinGW)
         shell: bash
-        run: gcc -O2 -s -mwindows stub.c -o stub.exe -luser32 -lgdi32
+        run: windres stub.rc -O coff -o stub.res && gcc -O2 -s -mwindows stub.c stub.res -o stub.exe -luser32 -lgdi32
 
       - name: Install dependencies
         run: |

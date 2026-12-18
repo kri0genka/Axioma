@@ -7,6 +7,7 @@ import os
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -295,6 +296,81 @@ class Api:
         rpc.update(start=self._start_ts(hours))
         self._rpcs[gid] = (rpc, loop)
 
+    # Подменяемые строки метаданных (см. stub.rc): (заполнитель, вид значения)
+    _META_FIELDS = (
+        ("A" * 64, "name"),   # FileDescription
+        ("B" * 64, "name"),   # ProductName
+        ("C" * 60, "exe"),    # OriginalFilename (перед .exe)
+        ("D" * 48, "name"),   # CompanyName
+        ("E" * 48, "stem"),   # InternalName
+    )
+
+    @staticmethod
+    def _fit_u16(text, chars):
+        """Кодирует строку в UTF-16LE ровно на chars символов (с дополнением пробелами)."""
+        out = []
+        used = 0
+        for ch in text:
+            need = 2 if ord(ch) < 0x10000 else 4
+            if used + need > chars * 2:
+                break
+            out.append(ch)
+            used += need
+        pad = chars - used // 2
+        return ("".join(out) + " " * pad).encode("utf-16-le")
+
+    def _patch_metadata(self, path, g):
+        """Подменяет VersionInfo скопированного exe на название игры и имя exe."""
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            exe_name = g["exe"].split("/")[-1]
+            stem = exe_name[:-4] if exe_name.lower().endswith(".exe") else exe_name
+            vals = {"name": g["name"], "exe": stem, "stem": stem}
+            changed = False
+            for marker, kind in self._META_FIELDS:
+                old = marker.encode("utf-16-le")
+                if old not in data:
+                    continue
+                new = self._fit_u16(vals[kind], len(marker))
+                data = data.replace(old, new)
+                changed = True
+            if changed:
+                with open(path, "wb") as f:
+                    f.write(data)
+        except Exception:
+            pass
+
+    def _ensure_ico(self, gid, hint=None):
+        """Делает .ico из скачанной PNG-иконки игры (ICO-контейнер с PNG внутри)."""
+        png = os.path.join(ICON_DIR, gid + ".png")
+        ico = os.path.join(ICON_DIR, gid + ".ico")
+        if not os.path.exists(png):
+            h = hint or self._hashes.get(gid)
+            if h:
+                self._hashes.setdefault(gid, h)
+                self._icon_file(gid, h)
+            if not os.path.exists(png):
+                return None
+        try:
+            if os.path.exists(ico) and os.path.getmtime(ico) >= os.path.getmtime(png):
+                return ico
+            with open(png, "rb") as f:
+                data = f.read()
+            if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 33:
+                return None
+            w = int.from_bytes(data[16:20], "big")
+            hgt = int.from_bytes(data[20:24], "big")
+            bw = 0 if w >= 256 else w
+            bh = 0 if hgt >= 256 else hgt
+            header = struct.pack("<HHH", 0, 1, 1) + struct.pack(
+                "<BBBBHHII", bw, bh, 0, 0, 1, 32, len(data), 22)
+            with open(ico, "wb") as f:
+                f.write(header + data)
+            return ico
+        except Exception:
+            return None
+
     def _start_process(self, g):
         stub = resource("stub.exe")
         if not os.path.exists(stub):
@@ -302,32 +378,55 @@ class Api:
         # Создаём структуру папок точно так, как ожидает детектор процессов Discord
         dst = os.path.join(BASE_DIR, "games", g["id"], *g["exe"].split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if not os.path.exists(dst):
-            shutil.copyfile(stub, dst)
-        # Передаём название игры в аргументе, чтобы заголовок окна тоже совпадал с игрой
-        proc = subprocess.Popen([dst, g["name"]], cwd=os.path.dirname(dst), close_fds=True)
+        # Всегда обновляем копию из актуального stub.exe и подменяем метаданные
+        shutil.copyfile(stub, dst)
+        self._patch_metadata(dst, g)
+        args = [dst, "--title", g["name"], "--parent", str(os.getpid())]
+        ico = self._ensure_ico(g["id"], g.get("icon"))
+        if ico:
+            args += ["--icon", ico]
+        # Настоящий процесс с окном игры, иконкой, памятью и фоновыми потоками
+        proc = subprocess.Popen(args, cwd=os.path.dirname(dst), close_fds=True)
         time.sleep(0.8)
         if proc.poll() is not None:
             raise RuntimeError("Процесс сразу закрылся — вероятно, его блокирует антивирус")
         self._procs[g["id"]] = proc
 
     def start_game(self, gid, mode="proc", hours=0):
+        """Всегда запускает настоящий процесс игры; дополнительно включает статус Discord."""
         g = self._by_id.get(gid)
         if not g:
             return {"ok": False, "error": "Игра не найдена"}
         if gid in self.running():
             return {"ok": True, "already": True}
+        proc_ok, proc_err = False, ""
+        rpc_ok, rpc_err = False, ""
+        # 1. Реальный процесс-эмулятор (окно, иконка, память, exe с именем игры)
         try:
-            if mode == "rpc":
-                self._start_rpc(gid, hours)
-            else:
-                self._start_process(g)
-            return {"ok": True}
+            self._start_process(g)
+            proc_ok = True
         except Exception as e:
-            msg = str(e)
-            if mode == "rpc":
-                msg = "Не удалось связаться с Discord. Он запущен на ПК (не в браузере)? " + msg
-            return {"ok": False, "error": msg}
+            proc_err = str(e)
+        # 2. Rich Presence — чтобы Discord показывал игру и таймер «наиграно»
+        try:
+            self._start_rpc(gid, hours)
+            rpc_ok = True
+        except Exception as e:
+            rpc_err = str(e)
+        if proc_ok or rpc_ok:
+            note = ""
+            if proc_ok and not rpc_ok:
+                note = "Статус Discord не включён: " + rpc_err
+            elif rpc_ok and not proc_ok:
+                note = "Процесс не запущен: " + proc_err
+            return {"ok": True, "proc": proc_ok, "rpc": rpc_ok, "note": note}
+        if mode == "rpc":
+            msg = "Не удалось связаться с Discord. Он запущен на ПК (не в браузере)? " + rpc_err
+            if proc_err:
+                msg += " / Процесс: " + proc_err
+        else:
+            msg = proc_err or rpc_err or "Не удалось запустить игру"
+        return {"ok": False, "error": msg}
 
     def stop_game(self, gid):
         p = self._procs.pop(gid, None)
